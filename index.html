@@ -204,8 +204,13 @@
   .psi-fill.over { background: var(--hold); }
   .psi-limit { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--magenta); }
   .psi-limit span { position: absolute; bottom: 100%; left: 4px; font-family: var(--font-data); font-size: 0.7rem; font-weight: 600; color: var(--magenta); white-space: nowrap; }
+  .psi-limit.flip span { left: auto; right: 4px; }
   .psi-axis { display: flex; justify-content: space-between; font-family: var(--font-data); font-size: 0.7rem; color: var(--ink-2); margin-top: 4px; }
+  .q-strip { grid-column: 1 / -1; border-top: 1px solid var(--ink); padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 6px 28px; text-decoration: none; font-size: 0.92rem; }
+  .q-strip:hover .label { color: var(--ink); }
+  .q-strip b { font-size: 1.1rem; }
   @media (max-width: 639px) {
+    .q-strip { padding: 8px 10px; gap: 4px 18px; }
     .q { padding: 10px; gap: 6px; }
     .q-title { font-size: 1rem; }
     .q-line { font-size: 0.8rem; }
@@ -384,6 +389,10 @@
         <div id="q-psi-scale"></div>
         <p class="q-line" id="q-haze-line"></p>
       </div>
+      <a class="q-strip" href="#temp-card" id="q-temps">
+        <span><span class="label">Air</span> <b class="data" id="q-air">–</b> <span class="muted" id="q-air-sub"></span></span>
+        <span><span class="label">Water, Palawan Beach</span> <b class="data" id="q-water">–</b></span>
+      </a>
     </section>
 
     <!-- Tide & current -->
@@ -480,6 +489,20 @@
     <p class="source">The club limit is a 1-hour PM2.5 of 100 µg/m³, about the same as a PSI of 147. The hourly reading reacts to haze much faster than the 24-hour PSI. From <a href="https://www.haze.gov.sg/" target="_blank" rel="noopener">haze.gov.sg</a>.</p>
   </section>
 
+  <!-- Air & water -->
+  <section class="block" id="temp-card" aria-labelledby="temp-h">
+    <div class="block-head">
+      <h2 id="temp-h">Air and water</h2>
+      <span class="note-right">Around Palawan Beach</span>
+    </div>
+    <div class="stats">
+      <div><div class="label">Air, measured</div><div class="value" id="air-obs">–</div><div class="sub" id="air-obs-sub"></div></div>
+      <div><div class="label">Air, forecast</div><div class="value" id="air-fc">–</div><div class="sub" id="air-fc-sub"></div></div>
+      <div><div class="label">Sea surface</div><div class="value" id="sea-temp">–</div><div class="sub" id="sea-temp-sub"></div></div>
+    </div>
+    <p class="source">Air is measured at the nearest NEA weather station, with the forecast from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Nobody publishes a live water reading for Palawan Beach, so the sea temperature is a model estimate from <a href="https://open-meteo.com/en/docs/marine-weather-api" target="_blank" rel="noopener">Open-Meteo Marine</a>.</p>
+  </section>
+
   <!-- Upcoming club sessions -->
   <section id="sessions" class="block" aria-labelledby="sessions-h" style="border-bottom:0">
     <h2 id="sessions-h">Coming up</h2>
@@ -516,6 +539,8 @@
       { key: 'long', name: 'Round the islands, up to 2.5 hours', minutes: 150, type: 'loop' },
     ],
     whiteMarker: { lat: 1.252210, lon: 103.848572 },
+    // Air and water temperature are taken around Palawan Beach, on Sentosa's south coast.
+    palawan: { name: 'Palawan Beach', lat: 1.2466, lon: 103.8221 },
     // Club sessions (day of week: 0 = Sunday), in Singapore time.
     sessions: [
       { dow: 2, hour: 6, label: 'Tue 6am', routes: ['short'] },
@@ -904,13 +929,13 @@
     const max = 150, pct = (v) => Math.min(v, max) / max * 100, limit = CONFIG.pm25.hold;
     return `<div class="psi-scale" role="img" aria-label="PM2.5 ${pm} µg/m³ on a scale to ${max}, club limit ${limit}">
       <div class="psi-track"><div class="psi-fill${pm >= limit ? ' over' : ''}" style="width:${pct(pm)}%"></div>
-        <div class="psi-limit" style="left:${pct(limit)}%"><span>limit ${limit}</span></div></div>
+        <div class="psi-limit${pct(limit) > 55 ? ' flip' : ''}" style="left:${pct(limit)}%"><span>limit ${limit}</span></div></div>
       <div class="psi-axis"><span>0</span><span>${max / 2}</span><span>${max}</span></div>
     </div>`;
   }
 
   // ---------- NEA station data (data.gov.sg v2, tolerant of the v1 shape) ----------
-  function stationReadings(json) {
+  function stationReadings(json, origin = SPOT) {
     const d = json.data || json;
     const stations = d.stations || (d.metadata && d.metadata.stations) || [];
     const latest = (d.readings || d.items || [])[0] || {};
@@ -921,14 +946,14 @@
       list: values.map((v) => {
         const s = stations.find((st) => st.id === (v.stationId || v.station_id)) || {};
         const loc = s.location || {};
-        return { name: s.name || v.stationId, value: v.value, km: distKm(SPOT.lat, SPOT.lon, loc.latitude, loc.longitude) };
+        return { name: s.name || v.stationId, value: v.value, km: distKm(origin.lat, origin.lon, loc.latitude, loc.longitude) };
       }).filter((s) => Number.isFinite(s.km)).sort((a, b) => a.km - b.km),
     };
   }
 
   // ---------- Weather forecast (Open-Meteo, hourly for the next 9 days) ----------
   const weatherUrl = () => `https://api.open-meteo.com/v1/forecast?latitude=${SPOT.lat}&longitude=${SPOT.lon}` +
-    `&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m` +
+    `&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,apparent_temperature` +
     `&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,weather_code` +
     `&wind_speed_unit=kmh&timezone=GMT&forecast_days=9`;
   function hourlyRows(wx, from, to) {
@@ -1020,6 +1045,39 @@
       $('q-psi-sub').innerHTML = '<span class="err">Couldn\'t load the haze reading.</span>';
       setStatus('haze', 'haze-badge', 'unknown', ['Couldn\'t load the haze reading. Check haze.gov.sg.']);
     }
+  }
+
+  // ---------- Air and water temperature around Palawan Beach ----------
+  async function loadTemps(wxP) {
+    const P = CONFIG.palawan;
+    const seaUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${P.lat}&longitude=${P.lon}&current=sea_surface_temperature&timezone=GMT&cell_selection=sea`;
+    const [obs, sea, wx] = await Promise.allSettled([getJSON(`${API}/air-temperature`), getJSON(seaUrl), wxP]);
+    let air = null;
+    if (obs.status === 'fulfilled') {
+      const { list, time } = stationReadings(obs.value, P);
+      const st = list[0];
+      if (st && Number.isFinite(+st.value)) {
+        air = +st.value;
+        $('air-obs').textContent = `${air.toFixed(1)}°C`;
+        $('air-obs-sub').textContent = `${st.name} station, ${st.km.toFixed(1)} km from Palawan${time ? `, at ${fmtTime(time)}` : ''}`;
+      }
+    }
+    if (air == null) $('air-obs-sub').textContent = 'No station reading';
+    const c = wx.status === 'fulfilled' ? wx.value.current : null;
+    if (c && c.temperature_2m != null) {
+      $('air-fc').textContent = `${Math.round(c.temperature_2m)}°C`;
+      $('air-fc-sub').textContent = c.apparent_temperature != null ? `feels like ${Math.round(c.apparent_temperature)}°C` : '';
+    } else $('air-fc-sub').textContent = 'No forecast';
+    const water = sea.status === 'fulfilled' ? sea.value.current?.sea_surface_temperature : null;
+    if (water != null) {
+      $('sea-temp').textContent = `${water.toFixed(1)}°C`;
+      $('sea-temp-sub').textContent = 'Modelled, off Palawan Beach';
+    } else $('sea-temp-sub').textContent = 'No reading';
+
+    const airNow = air ?? c?.temperature_2m;
+    $('q-air').textContent = airNow != null ? `${Math.round(airNow)}°C` : '–';
+    $('q-air-sub').textContent = c?.apparent_temperature != null ? `feels ${Math.round(c.apparent_temperature)}°C` : '';
+    $('q-water').textContent = water != null ? `${water.toFixed(1)}°C` : '–';
   }
 
   // ---------- CAT 1: lightning, 2-hr forecast & rain ----------
@@ -1335,7 +1393,7 @@
     // Wind waits for the tide so it can describe wind against tide.
     const windP = Promise.allSettled([wxP, tideNowP]).then(([w]) => renderWind(w));
 
-    await Promise.allSettled([tideNowP, sessionsP, windP, loadHaze(), loadRain(), loadRadar()]);
+    await Promise.allSettled([tideNowP, sessionsP, windP, loadHaze(), loadRain(), loadRadar(), loadTemps(wxP)]);
     $('updated').textContent = `Updated ${fmtTime(new Date())}`;
     $('refresh').disabled = false;
   }

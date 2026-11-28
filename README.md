@@ -18,7 +18,7 @@ A **Right now** view plus forecasts for the next club sessions (Tue 6am and Thu 
   - **10 km White Marker** (out and back East, ~1h15): whether each leg has the current with or against it, flagged ✓ Ideal or ✗ Hard finish.
   - **Around the islands** (up to 2.5 hrs): which way round to go so you finish with the current.
   - The advice uses the net current over each half of the paddle, so a tide turning mid-paddle is accounted for.
-- **Air and water** around Palawan Beach: air temperature measured at the nearest NEA station, the Open-Meteo forecast with a feels-like figure, and a modelled sea-surface temperature (no live water reading is published there). Also shown as a strip under the glance panes.
+- **Air and water** around Palawan Beach: air temperature measured at the nearest NEA station, the Open-Meteo forecast with a feels-like figure, and the water temperature: the daily Singapore reading from seatemperature.info (scraped at each deploy by `scripts/fetch_sea_temp.py`), or Open-Meteo's modelled sea-surface temperature off Palawan Beach if that's unavailable. Also shown as a strip under the glance panes.
 - **Wind** in km/h, with knots alongside in the detail view (info only; there's no club wind limit). Open-Meteo forecast for Siloso, the nearest NEA station observation, and an on-demand Windy map.
 - **Session cards.** Tide and current at the start, the route plan, a mini tide chart of the paddle window, forecast wind and rain chance, and the NEA 4-day outlook. CAT 1 and haze are only called on the day.
 
@@ -34,7 +34,8 @@ Rules, routes, durations, session times and the current-direction convention all
 | Rain radar | [NEA rain areas](https://www.nea.gov.sg/weather/rain-areas) | 5-minute radar images |
 | Wind forecast | [Open-Meteo](https://open-meteo.com/) | In the browser |
 | Air temperature | NEA via data.gov.sg (nearest station), plus Open-Meteo forecast | In the browser |
-| Sea temperature | [Open-Meteo Marine](https://open-meteo.com/en/docs/marine-weather-api) sea-surface model at Palawan Beach | In the browser |
+| Water temperature | [seatemperature.info](https://seatemperature.info/singapore-water-temperature.html) (Singapore, daily) | Scraped by `scripts/fetch_sea_temp.py` during each deploy into `data/sea.json` |
+| Water temperature fallback | [Open-Meteo Marine](https://open-meteo.com/en/docs/marine-weather-api) sea-surface model at Palawan Beach | In the browser, when `sea.json` is missing or stale |
 
 ## Running locally
 

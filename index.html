@@ -391,7 +391,7 @@
       </div>
       <a class="q-strip" href="#temp-card" id="q-temps">
         <span><span class="label">Air</span> <b class="data" id="q-air">–</b> <span class="muted" id="q-air-sub"></span></span>
-        <span><span class="label">Water, Palawan Beach</span> <b class="data" id="q-water">–</b></span>
+        <span><span class="label">Water</span> <b class="data" id="q-water">–</b></span>
       </a>
     </section>
 
@@ -498,9 +498,9 @@
     <div class="stats">
       <div><div class="label">Air, measured</div><div class="value" id="air-obs">–</div><div class="sub" id="air-obs-sub"></div></div>
       <div><div class="label">Air, forecast</div><div class="value" id="air-fc">–</div><div class="sub" id="air-fc-sub"></div></div>
-      <div><div class="label">Sea surface</div><div class="value" id="sea-temp">–</div><div class="sub" id="sea-temp-sub"></div></div>
+      <div><div class="label">Water</div><div class="value" id="sea-temp">–</div><div class="sub" id="sea-temp-sub"></div></div>
     </div>
-    <p class="source">Air is measured at the nearest NEA weather station, with the forecast from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Nobody publishes a live water reading for Palawan Beach, so the sea temperature is a model estimate from <a href="https://open-meteo.com/en/docs/marine-weather-api" target="_blank" rel="noopener">Open-Meteo Marine</a>.</p>
+    <p class="source">Air is measured at the nearest NEA weather station, with the forecast from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. <span id="sea-source"></span></p>
   </section>
 
   <!-- Upcoming club sessions -->
@@ -1051,7 +1051,8 @@
   async function loadTemps(wxP) {
     const P = CONFIG.palawan;
     const seaUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${P.lat}&longitude=${P.lon}&current=sea_surface_temperature&timezone=GMT&cell_selection=sea`;
-    const [obs, sea, wx] = await Promise.allSettled([getJSON(`${API}/air-temperature`), getJSON(seaUrl), wxP]);
+    // Water: seatemperature.info's daily Singapore reading (scraped at deploy), else the sea model.
+    const [obs, scraped, sea, wx] = await Promise.allSettled([getJSON(`${API}/air-temperature`), getJSON('data/sea.json'), getJSON(seaUrl), wxP]);
     let air = null;
     if (obs.status === 'fulfilled') {
       const { list, time } = stationReadings(obs.value, P);
@@ -1068,11 +1069,21 @@
       $('air-fc').textContent = `${Math.round(c.temperature_2m)}°C`;
       $('air-fc-sub').textContent = c.apparent_temperature != null ? `feels like ${Math.round(c.apparent_temperature)}°C` : '';
     } else $('air-fc-sub').textContent = 'No forecast';
-    const water = sea.status === 'fulfilled' ? sea.value.current?.sea_surface_temperature : null;
-    if (water != null) {
+    const daily = scraped.status === 'fulfilled' && Number.isFinite(scraped.value.temp_c)
+      && Date.now() - Date.parse(scraped.value.fetched_at) < 36 * HOUR ? scraped.value : null;
+    const modelled = sea.status === 'fulfilled' ? sea.value.current?.sea_surface_temperature : null;
+    const water = daily ? daily.temp_c : modelled;
+    if (daily) {
+      const at = new Date(daily.fetched_at);
+      $('sea-temp').textContent = `${water.toFixed(1)}°C`;
+      $('sea-temp-sub').textContent = `Singapore today, from seatemperature.info (checked ${fmtDay(at)} ${fmtTime(at)})`;
+    } else if (modelled != null) {
       $('sea-temp').textContent = `${water.toFixed(1)}°C`;
       $('sea-temp-sub').textContent = 'Modelled, off Palawan Beach';
     } else $('sea-temp-sub').textContent = 'No reading';
+    $('sea-source').innerHTML = daily
+      ? 'Water temperature is the daily Singapore reading from <a href="https://seatemperature.info/singapore-water-temperature.html" target="_blank" rel="noopener">seatemperature.info</a>, checked every 3 hours.'
+      : 'The daily reading from <a href="https://seatemperature.info/singapore-water-temperature.html" target="_blank" rel="noopener">seatemperature.info</a> wasn\'t available, so the sea temperature is a model estimate from <a href="https://open-meteo.com/en/docs/marine-weather-api" target="_blank" rel="noopener">Open-Meteo Marine</a>.';
 
     const airNow = air ?? c?.temperature_2m;
     $('q-air').textContent = airNow != null ? `${Math.round(airNow)}°C` : '–';

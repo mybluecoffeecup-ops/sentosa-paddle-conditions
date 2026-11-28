@@ -32,6 +32,12 @@ jobs:
         run: |
           mkdir -p data
           python3 scripts/fetch_tides.py data/tides.json
+      - name: Fetch water temperature
+        # Same as tides: a failure must not block the deploy; the page falls back to the sea model.
+        continue-on-error: true
+        run: |
+          mkdir -p data
+          python3 scripts/fetch_sea_temp.py data/sea.json
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact

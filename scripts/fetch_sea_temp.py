@@ -18,14 +18,18 @@ import re
 import sys
 import urllib.request
 
-SOURCE_URL = "https://seatemperature.info/singapore-water-temperature.html"
+SOURCE_URLS = [
+    ("Palawan Beach", "https://seatemperature.info/palawan-beach-water-temperature.html"),
+    ("Singapore", "https://seatemperature.info/singapore-water-temperature.html"),
+]
+SOURCE_URL = SOURCE_URLS[-1][1]
 SGT = dt.timezone(dt.timedelta(hours=8))
 PLAUSIBLE_C = (22.0, 36.0)   # Singapore sea temperatures sit around 27–31°C
 
 # Phrasings tried in order, most specific first. Each captures a Celsius value.
 PATTERNS = [
-    r"water temperature in Singapore today is\s*(-?\d+(?:\.\d+)?)\s*°\s*C",
-    r"Singapore[^.]{0,80}?today[^.]{0,40}?(-?\d+(?:\.\d+)?)\s*°\s*C",
+    r"water temperature in (?:Palawan Beach|Singapore) today is\s*(-?\d+(?:\.\d+)?)\s*°\s*C",
+    r"(?:Palawan Beach|Singapore)[^.]{0,80}?today[^.]{0,40}?(-?\d+(?:\.\d+)?)\s*°\s*C",
     r"today[^.]{0,60}?(-?\d+(?:\.\d+)?)\s*°\s*C",
 ]
 
@@ -81,36 +85,30 @@ def diagnose(raw_html):
         print("element:", m.group(0)[:220].replace("\n", " "))
     for m in re.finditer(r"""(?i)["'][^"']*(?:\.json|/api/|ajax|\.php)[^"']*["']""", raw_html):
         print("url:", m.group(0)[:200])
+    for i, m in enumerate(re.finditer(r"(?i)class=k5|class='k5", raw_html)):
+        if i >= 4:
+            break
+        print("k5 cell:", raw_html[max(0, m.start() - 80):m.end() + 160].replace("\n", " "))
     for i, m in enumerate(re.finditer(r"Palawan", raw_html)):
-        if i >= 3:
+        if i >= 2:
             break
         print("palawan html:", raw_html[max(0, m.start() - 400):m.end() + 600].replace("\n", " "))
-    # The values are filled in by this script; show what it returns.
-    try:
-        req = urllib.request.Request("https://seatemperature.info/b.php", headers={
-            "User-Agent": "SentosaPaddleConditions/1.0", "Referer": SOURCE_URL})
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            js = resp.read().decode("utf-8", errors="replace")
-        print(f"b.php: {len(js)} bytes")
-        for i in range(0, min(len(js), 3000), 300):
-            print("b.php:", js[i:i + 300].replace("\n", " "))
-        for m in re.finditer(r"(?i)palawan", js):
-            print("b.php palawan:", js[max(0, m.start() - 200):m.end() + 300].replace("\n", " "))
-    except Exception as e:  # noqa: BLE001 - diagnostics only
-        print("b.php failed:", e)
-
-
 def main():
     if len(sys.argv) != 2:
         sys.exit("usage: fetch_sea_temp.py <output.json>")
-    raw = fetch(SOURCE_URL)
-    value, sentence = parse(raw)
-    if value is None:
+    value = sentence = None
+    for location, url in SOURCE_URLS:
+        raw = fetch(url)
+        value, sentence = parse(raw)
+        if value is not None:
+            break
+        print(f"--- no temperature on {url}")
         diagnose(raw)
-        sys.exit(f"no water temperature found on {SOURCE_URL}; page layout may have changed")
+    if value is None:
+        sys.exit("no water temperature found on seatemperature.info; page layout may have changed")
     out = {
-        "source": SOURCE_URL,
-        "location": "Singapore",
+        "source": url,
+        "location": location,
         "temp_c": value,
         "text": sentence,
         "fetched_at": dt.datetime.now(SGT).isoformat(timespec="seconds"),

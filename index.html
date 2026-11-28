@@ -1076,13 +1076,13 @@
     if (daily) {
       const at = new Date(daily.fetched_at);
       $('sea-temp').textContent = `${water.toFixed(1)}°C`;
-      $('sea-temp-sub').textContent = `Singapore today, from seatemperature.info (checked ${fmtDay(at)} ${fmtTime(at)})`;
+      $('sea-temp-sub').textContent = `${daily.location || 'Singapore'} today, from seatemperature.info (checked ${fmtDay(at)} ${fmtTime(at)})`;
     } else if (modelled != null) {
       $('sea-temp').textContent = `${water.toFixed(1)}°C`;
       $('sea-temp-sub').textContent = 'Modelled, off Palawan Beach';
     } else $('sea-temp-sub').textContent = 'No reading';
     $('sea-source').innerHTML = daily
-      ? 'Water temperature is the daily Singapore reading from <a href="https://seatemperature.info/singapore-water-temperature.html" target="_blank" rel="noopener">seatemperature.info</a>, checked every 3 hours.'
+      ? `Water temperature is the daily ${esc(daily.location || 'Singapore')} reading from <a href="${esc(daily.source)}" target="_blank" rel="noopener">seatemperature.info</a>, checked every 3 hours.`
       : 'The daily reading from <a href="https://seatemperature.info/singapore-water-temperature.html" target="_blank" rel="noopener">seatemperature.info</a> wasn\'t available, so the sea temperature is a model estimate from <a href="https://open-meteo.com/en/docs/marine-weather-api" target="_blank" rel="noopener">Open-Meteo Marine</a>.';
 
     const airNow = air ?? c?.temperature_2m;

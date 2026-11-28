@@ -81,6 +81,23 @@ def diagnose(raw_html):
         print("element:", m.group(0)[:220].replace("\n", " "))
     for m in re.finditer(r"""(?i)["'][^"']*(?:\.json|/api/|ajax|\.php)[^"']*["']""", raw_html):
         print("url:", m.group(0)[:200])
+    for i, m in enumerate(re.finditer(r"Palawan", raw_html)):
+        if i >= 3:
+            break
+        print("palawan html:", raw_html[max(0, m.start() - 400):m.end() + 600].replace("\n", " "))
+    # The values are filled in by this script; show what it returns.
+    try:
+        req = urllib.request.Request("https://seatemperature.info/b.php", headers={
+            "User-Agent": "SentosaPaddleConditions/1.0", "Referer": SOURCE_URL})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            js = resp.read().decode("utf-8", errors="replace")
+        print(f"b.php: {len(js)} bytes")
+        for i in range(0, min(len(js), 3000), 300):
+            print("b.php:", js[i:i + 300].replace("\n", " "))
+        for m in re.finditer(r"(?i)palawan", js):
+            print("b.php palawan:", js[max(0, m.start() - 200):m.end() + 300].replace("\n", " "))
+    except Exception as e:  # noqa: BLE001 - diagnostics only
+        print("b.php failed:", e)
 
 
 def main():

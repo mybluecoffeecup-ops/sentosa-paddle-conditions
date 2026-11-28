@@ -67,10 +67,20 @@ def diagnose(raw_html):
         if i >= 8:
             break
         print("text:", text[max(0, m.start() - 160):m.end() + 40])
-    for i, m in enumerate(re.finditer(r"(?i)today", raw_html)):
-        if i >= 3:
+    for i, m in enumerate(re.finditer(r"(?i)today", text)):
+        if i >= 6:
             break
-        print("html:", raw_html[max(0, m.start() - 200):m.end() + 300].replace("\n", " "))
+        print("text today:", text[max(0, m.start() - 120):m.end() + 160])
+    # The number may be filled in by script: show inline scripts and anything that fetches data.
+    for i, m in enumerate(re.finditer(r"(?is)<script\b([^>]*)>(.*?)</script>", raw_html)):
+        attrs, body = m.group(1).strip(), re.sub(r"\s+", " ", m.group(2)).strip()
+        if "googlesyndication" in attrs or "adsbygoogle" in body:
+            continue
+        print(f"script {i}: {attrs[:160]} | {body[:700]}")
+    for m in re.finditer(r"(?i)<[^>]+(?:id|class)=\"[^\"]*(?:temp|water|today|current)[^\"]*\"[^>]*>[^<]{0,80}", raw_html):
+        print("element:", m.group(0)[:220].replace("\n", " "))
+    for m in re.finditer(r"""(?i)["'][^"']*(?:\.json|/api/|ajax|\.php)[^"']*["']""", raw_html):
+        print("url:", m.group(0)[:200])
 
 
 def main():
